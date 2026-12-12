@@ -3,62 +3,96 @@ name: Publish to npm
 on:
   workflow_dispatch:
   push:
-    tags:
-      - "v*"
+    tags: ["v*"]
 
 permissions:
   contents: read
-  id-token: write
+
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 20
-          registry-url: "https://registry.npmjs.org"
-
-      - name: Install deps
-        run: npm ci --legacy-peer-deps
-
-      - name: Build
-        run: npm run build
-
-      - name: Publish packages
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a release commit on main
         run: |
           set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$(jq -er .version package.json)"
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm audit --audit-level=moderate
+      - run: npm run verify
+      - name: Pack all four verified packages
+        run: |
+          mkdir release
+          npm pack --workspaces --include-workspace-root --ignore-scripts --pack-destination release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: npm-packages
+          path: release/*.tgz
+          if-no-files-found: error
+          retention-days: 7
 
-          publish_if_needed() {
-            local pkg_name="$1"
-            local pkg_version="$2"
-            local workspace="$3"
-
-            if npm view "${pkg_name}@${pkg_version}" version >/dev/null 2>&1; then
-              echo "Skipping ${pkg_name}@${pkg_version} (already published)"
-              return
-            fi
-
-            echo "Publishing ${pkg_name}@${pkg_version}"
-            if [ "${workspace}" = "root" ]; then
-              npm publish --provenance --access public
-            else
-              npm publish -w "${workspace}" --provenance --access public
-            fi
-          }
-
-          ROOT_VERSION=$(node -p "JSON.parse(require('fs').readFileSync('package.json', 'utf8')).version")
-          REACT_VERSION=$(node -p "JSON.parse(require('fs').readFileSync('packages/react/package.json', 'utf8')).version")
-          VUE_VERSION=$(node -p "JSON.parse(require('fs').readFileSync('packages/vue/package.json', 'utf8')).version")
-          SVELTE_VERSION=$(node -p "JSON.parse(require('fs').readFileSync('packages/svelte/package.json', 'utf8')).version")
-
-          publish_if_needed "smooth-player" "${ROOT_VERSION}" "root"
-          publish_if_needed "@smooth-player/react" "${REACT_VERSION}" "@smooth-player/react"
-          publish_if_needed "@smooth-player/vue" "${VUE_VERSION}" "@smooth-player/vue"
-          publish_if_needed "@smooth-player/svelte" "${SVELTE_VERSION}" "@smooth-player/svelte"
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: release
+      - name: Publish new versions without executing package scripts
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ vars.NPM_TRUSTED_PUBLISHING != 'true' && secrets.NPM_TOKEN || '' }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$NODE_AUTH_TOKEN" ]]; then
+            export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/npmrc"
+            echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+          fi
+
+          archives=(release/*.tgz)
+          test "${#archives[@]}" -eq 4
+          for archive in "${archives[@]}"; do
+            manifest=$(tar -xOf "$archive" package/package.json)
+            name=$(jq -er .name <<< "$manifest")
+            version=$(jq -er .version <<< "$manifest")
+            case "$name" in
+              smooth-player|@smooth-player/react|@smooth-player/vue|@smooth-player/svelte) ;;
+              *) echo "Unexpected package in release" >&2; exit 1 ;;
+            esac
+
+            versions=$(npm view "$name" versions --json)
+            if jq -e --arg version "$version" 'index($version) != null' <<< "$versions" > /dev/null; then
+              echo "Skipping published $name@$version"
+              continue
+            fi
+            npm publish "$archive" --ignore-scripts --provenance --access public
+          done
