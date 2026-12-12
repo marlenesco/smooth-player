@@ -34,6 +34,7 @@
     "build:css": "sass --no-source-map styles/index.scss dist/smooth-player.css",
     "build": "npm run i18n:sync && npm run clean && npm run build:esm && npm run build:cjs && npm run build:types && npm run build:css",
     "test": "npm run build && node --test",
+    "verify": "npm run typecheck && npm test && npm run workspaces:typecheck && npm run workspaces:build && git diff --exit-code -- src/i18n/en.generated.ts",
     "dev": "tsc -p tsconfig.build.esm.json --watch",
     "typecheck": "npm run i18n:sync && tsc --noEmit",
     "demo": "npm run build && node scripts/demo-server.mjs",
