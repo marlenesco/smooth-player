@@ -45,6 +45,7 @@ export interface SmoothPlayerStrings {
   };
   errors: {
     noTrackLoaded: string;
+    dropLimitExceeded: string;
     noPlayableTracksDropped: string;
     audioPlaybackFailed: string;
     corsBlocked: string;

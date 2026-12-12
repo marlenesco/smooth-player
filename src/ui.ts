@@ -755,7 +755,7 @@ export function mountPlayerUI(
     onSelect: () => playlistPanelController.setOpen(false),
   }));
   if (enableAudioDrop) {
-    unmounts.push(player.mountAudioDrop(root));
+    unmounts.push(player.mountAudioDrop(root, options.audioDropOptions));
   }
   unmounts.push(player.on("error", ({ error }) => {
     showErrorNotice(error.message);

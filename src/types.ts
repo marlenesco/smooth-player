@@ -115,6 +115,7 @@ export interface PlaylistPanelController {
 }
 
 export interface AudioDropMountOptions {
+  allowedPlaylistOrigins?: readonly string[];
   activeClassName?: string;
   onDrop?: (payload: { file: File; track: AudioTrack; tracks: AudioTrack[]; kind: "audio" | "playlist" }) => void;
 }
@@ -135,6 +136,7 @@ export interface DebugPanelMountOptions {
 export interface StandardPlayerUIMountOptions {
   debugEnabled?: boolean;
   enableAudioDrop?: boolean;
+  audioDropOptions?: AudioDropMountOptions;
   enableErrorNotice?: boolean;
   showLogo?: boolean;
   persistUserPreferences?: boolean;

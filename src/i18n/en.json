@@ -43,6 +43,7 @@
   },
   "errors": {
     "noTrackLoaded": "No track loaded. Use playlist option, setPlaylist(), or loadTrack().",
+    "dropLimitExceeded": "The drop exceeds the limit of 1 MiB per playlist or 1,000 tracks.",
     "noPlayableTracksDropped": "No playable tracks found in dropped files.",
     "audioPlaybackFailed": "Audio playback failed.",
     "corsBlocked": "Unable to play this audio source. It may be blocked by CORS."
