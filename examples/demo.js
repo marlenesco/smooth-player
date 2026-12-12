@@ -16,4 +16,7 @@ if (!(root instanceof HTMLElement)) {
   throw new Error("Missing #player-root");
 }
 
-mountPlayerUI(player, root, { debugEnabled: player.getDebug() });
+mountPlayerUI(player, root, {
+  debugEnabled: player.getDebug(),
+  audioDropOptions: { allowedPlaylistOrigins: [window.location.origin, "https://raw.githubusercontent.com"] },
+});

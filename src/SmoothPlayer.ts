@@ -1,3 +1,5 @@
+import { decodeDuration } from "./audio-duration.js";
+import { readAudioDrop } from "./audio-drop.js";
 import { TypedEventEmitter } from "./events.js";
 import {
   type AnalyzerOptions,
@@ -71,10 +73,10 @@ export class SmoothPlayer {
   private backgroundColor: string;
   private shuffleEnabled: boolean;
   private debugEnabled: boolean;
-  private durationFallbackEnabled: boolean;
+  private readonly durationFallbackEnabled: boolean;
   private resolvedDuration = Number.NaN;
-  private readonly durationFallbackCache = new Map<string, number>();
-  private resolvingDurationSrc: string | null = null;
+  private durationRequest: AbortController | null = null;
+  private destroyed = false;
 
   constructor(options: SmoothPlayerOptions = {}) {
     if (typeof window === "undefined") {
@@ -122,6 +124,8 @@ export class SmoothPlayer {
   off = this.events.off.bind(this.events);
 
   destroy(): void {
+    this.destroyed = true;
+    this.durationRequest?.abort();
     this.audio.pause();
     this.events.removeAllListeners();
     void this.context.close();
@@ -191,10 +195,9 @@ export class SmoothPlayer {
     if (!resolved.length) {
       this.activePlaylistId = null;
       this.currentTrackIndex = -1;
+      this.resetDuration();
       this.audio.removeAttribute("src");
       this.audio.load();
-      this.resolvedDuration = Number.NaN;
-      this.resolvingDurationSrc = null;
       this.events.emit("trackchange", { index: -1, track: null });
       this.emitPlaylistChange();
       this.emitDurationChange();
@@ -826,120 +829,12 @@ export class SmoothPlayer {
     const activeClassName = options.activeClassName ?? "is-drag-over";
     const onDropCallback = options.onDrop;
     let dragDepth = 0;
-    let activeObjectUrls: string[] = [];
+    let disposeDrop: (() => void) | undefined;
+    let generation = 0;
 
     const clearActiveState = (): void => {
       dragDepth = 0;
       target.classList.remove(activeClassName);
-    };
-
-    const revokeActiveUrls = (): void => {
-      for (const url of activeObjectUrls) {
-        URL.revokeObjectURL(url);
-      }
-      activeObjectUrls = [];
-    };
-
-    const isAudioFile = (file: File): boolean => {
-      if (file.type.startsWith("audio/")) return true;
-      return /\.(mp3|wav|ogg|m4a|aac|flac|opus)$/i.test(file.name);
-    };
-
-    const isPlaylistFile = (file: File): boolean => {
-      if (/\.m3u8?$/i.test(file.name)) return true;
-      return /(?:application|audio)\/(?:vnd\.apple\.mpegurl|x-mpegurl)/i.test(file.type);
-    };
-
-    const baseName = (value: string): string => {
-      const noQuery = value.split("?")[0]?.split("#")[0] ?? value;
-      const normalized = noQuery.replace(/\\/g, "/");
-      const tail = normalized.split("/").pop() ?? normalized;
-      try {
-        return decodeURIComponent(tail);
-      } catch {
-        return tail;
-      }
-    };
-
-    const guessTitle = (value: string): string => baseName(value).replace(/\.[^/.]+$/, "") || strings.track.unknownTitle;
-
-    const buildTrackFromAudioFile = (file: File, index: number): AudioTrack => {
-      const src = URL.createObjectURL(file);
-      activeObjectUrls.push(src);
-
-      const track: AudioTrack = {
-        id: `dropped-${Date.now()}-${index}`,
-        src,
-        metadata: {
-          title: file.name.replace(/\.[^/.]+$/, ""),
-          artist: strings.track.localFileArtist,
-        },
-      };
-      if (file.type) {
-        track.type = file.type;
-      }
-      return track;
-    };
-
-    const parseM3U = (content: string, localAudioFiles: File[]): AudioTrack[] => {
-      const localByName = new Map<string, File>();
-      localAudioFiles.forEach((file) => {
-        localByName.set(file.name.toLowerCase(), file);
-      });
-
-      const tracks: AudioTrack[] = [];
-      const lines = content.split(/\r?\n/);
-      let extInfTitle: string | null = null;
-
-      lines.forEach((raw, index) => {
-        const line = raw.trim().replace(/^\uFEFF/, "");
-        if (!line) return;
-
-        if (line.startsWith("#EXTINF:")) {
-          const commaIndex = line.indexOf(",");
-          extInfTitle = commaIndex >= 0 ? line.slice(commaIndex + 1).trim() : null;
-          return;
-        }
-
-        if (line.startsWith("#")) return;
-
-        const localFile = localByName.get(baseName(line).toLowerCase()) ?? null;
-        let src = "";
-        let type: string | undefined;
-
-        if (localFile) {
-          src = URL.createObjectURL(localFile);
-          activeObjectUrls.push(src);
-          type = localFile.type || undefined;
-        } else {
-          try {
-            src = new URL(line, window.location.href).href;
-          } catch {
-            src = "";
-          }
-        }
-
-        if (!src) {
-          extInfTitle = null;
-          return;
-        }
-
-        const track: AudioTrack = {
-          id: `dropped-m3u-${Date.now()}-${index}`,
-          src,
-          metadata: {
-            title: extInfTitle || guessTitle(line),
-            artist: localFile ? strings.track.localFileArtist : strings.track.m3uArtist,
-          },
-        };
-        if (type) {
-          track.type = type;
-        }
-        tracks.push(track);
-        extInfTitle = null;
-      });
-
-      return tracks;
     };
 
     const hasFilePayload = (event: DragEvent): boolean => {
@@ -976,38 +871,27 @@ export class SmoothPlayer {
       event.preventDefault();
       clearActiveState();
 
-      const files = Array.from(event.dataTransfer?.files ?? []);
-      if (!files.length) return;
-
-      const playlistFile = files.find(isPlaylistFile) ?? null;
-      const audioFiles = files.filter(isAudioFile);
-      let tracks: AudioTrack[] = [];
-      let kind: "audio" | "playlist" = "audio";
-      let sourceFile: File | null = null;
-
-      revokeActiveUrls();
-
-      if (playlistFile) {
-        kind = "playlist";
-        sourceFile = playlistFile;
-        const content = await playlistFile.text();
-        tracks = parseM3U(content, audioFiles);
-      } else if (audioFiles.length) {
-        sourceFile = audioFiles[0] ?? null;
-        tracks = audioFiles.map((file, index) => buildTrackFromAudioFile(file, index));
+      const files = event.dataTransfer?.files;
+      if (!files?.length) return;
+      const request = ++generation;
+      try {
+        const drop = await readAudioDrop(files, options.allowedPlaylistOrigins);
+        if (request !== generation || this.destroyed) {
+          drop.dispose();
+          return;
+        }
+        disposeDrop?.();
+        disposeDrop = drop.dispose;
+        this.setPlaylist(drop.payload.tracks, 0);
+        onDropCallback?.(drop.payload);
+        await this.play();
+      } catch (error) {
+        if (request === generation && !this.destroyed) {
+          this.events.emit("error", {
+            error: error instanceof Error ? error : new Error(strings.errors.audioPlaybackFailed),
+          });
+        }
       }
-
-      const firstTrack = tracks[0];
-      if (!sourceFile || !firstTrack) {
-        this.events.emit("error", {
-          error: new Error(strings.errors.noPlayableTracksDropped),
-        });
-        return;
-      }
-
-      this.setPlaylist(tracks, 0);
-      onDropCallback?.({ file: sourceFile, track: firstTrack, tracks, kind });
-      await this.play(0);
     };
 
     const onDrop = (event: DragEvent): void => {
@@ -1025,7 +909,8 @@ export class SmoothPlayer {
       target.removeEventListener("dragover", onDragOver);
       target.removeEventListener("dragleave", onDragLeave);
       target.removeEventListener("drop", onDrop);
-      revokeActiveUrls();
+      generation++;
+      disposeDrop?.();
     };
   }
 
@@ -1242,10 +1127,9 @@ export class SmoothPlayer {
     }
 
     this.currentTrackIndex = index;
+    this.resetDuration();
     this.audio.src = track.src;
     this.audio.load();
-    this.resolvedDuration = Number.NaN;
-    this.resolvingDurationSrc = null;
 
     this.events.emit("trackchange", { index, track });
     this.emitDurationChange();
@@ -1330,68 +1214,43 @@ export class SmoothPlayer {
     this.events.emit("durationchange", { duration: this.getDuration() });
   }
 
+  private resetDuration(): void {
+    this.durationRequest?.abort();
+    this.durationRequest = null;
+    this.resolvedDuration = Number.NaN;
+  }
+
   private syncDurationFromAudio(): void {
+    if (this.destroyed) return;
     const nativeDuration = this.audio.duration;
     if (Number.isFinite(nativeDuration) && nativeDuration > 0) {
+      this.durationRequest?.abort();
       this.resolvedDuration = nativeDuration;
       this.emitDurationChange();
       this.emitTimeUpdate();
       return;
     }
 
-    if (!this.durationFallbackEnabled) {
-      this.emitDurationChange();
-      this.emitTimeUpdate();
-      return;
-    }
-
-    void this.resolveDurationFallback();
+    // Wait for native metadata before attempting a single bounded decode per load.
+    if (!this.durationFallbackEnabled || this.audio.readyState < 1 || this.durationRequest) return;
+    const src = this.getCurrentTrack()?.src ?? this.audio.currentSrc;
+    if (!src) return;
+    this.durationRequest = new AbortController();
+    void this.resolveDurationFallback(src, this.durationRequest);
   }
 
-  private async resolveDurationFallback(): Promise<void> {
-    const track = this.getCurrentTrack();
-    const src = track?.src ?? this.audio.currentSrc ?? this.audio.src;
-    if (!src) return;
-
-    if (this.durationFallbackCache.has(src)) {
-      this.resolvedDuration = this.durationFallbackCache.get(src) ?? Number.NaN;
-      this.emitDurationChange();
-      this.emitTimeUpdate();
-      return;
-    }
-
-    if (this.resolvingDurationSrc === src) {
-      return;
-    }
-    this.resolvingDurationSrc = src;
-
+  private async resolveDurationFallback(src: string, request: AbortController): Promise<void> {
+    const timeout = setTimeout(() => request.abort(), 15_000);
     try {
-      const response = await fetch(src);
-      if (!response.ok) {
-        return;
-      }
-
-      const arrayBuffer = await response.arrayBuffer();
-      const decoded = await this.context.decodeAudioData(arrayBuffer.slice(0));
-      const duration = decoded.duration;
-      if (!Number.isFinite(duration) || duration <= 0) {
-        return;
-      }
-
-      if (src !== (this.getCurrentTrack()?.src ?? this.audio.currentSrc ?? this.audio.src)) {
-        return;
-      }
-
-      this.durationFallbackCache.set(src, duration);
+      const duration = await decodeDuration(this.context, src, request.signal);
+      if (duration === null || request.signal.aborted) return;
       this.resolvedDuration = duration;
       this.emitDurationChange();
       this.emitTimeUpdate();
     } catch {
-      // ignore: keep unresolved duration when decode fails
+      // Playback can continue without a duration if fetching or decoding fails.
     } finally {
-      if (this.resolvingDurationSrc === src) {
-        this.resolvingDurationSrc = null;
-      }
+      clearTimeout(timeout);
     }
   }
 

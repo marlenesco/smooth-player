@@ -76,7 +76,7 @@ mountPlayerUI(player, root);
 - `initialShuffle?: boolean`
 - `autoplay?: boolean`
 - `loop?: boolean`
-- `durationFallback?: boolean` (default: `true`, fallback decode for unknown metadata duration)
+- `durationFallback?: boolean` (default: `true`, after native metadata, the fallback reads up to 16 MiB per track with a 15-second timeout)
 - `analyzer?: { fftSize, smoothingTimeConstant, minDecibels, maxDecibels }`
 
 Default config reference:
@@ -276,6 +276,7 @@ State and utility:
 
 - `debugEnabled?: boolean`
 - `enableAudioDrop?: boolean` (default: `true`)
+- `audioDropOptions?: AudioDropMountOptions` (forwarded to `mountAudioDrop`)
 - `enableErrorNotice?: boolean` (default: `true`)
 - `showLogo?: boolean` (default: `true`)
 - `persistUserPreferences?: boolean` (default: `true`)
@@ -303,6 +304,7 @@ When preference persistence is enabled, user choices can override initial UI con
 `mountAudioDrop(target, options?)` accepts:
 
 - `activeClassName?: string` (default: `is-drag-over`)
+- `allowedPlaylistOrigins?: readonly string[]` restricts URLs in dropped playlists to exact origins. An empty array allows only matching local files.
 - `onDrop?: ({ file, track, tracks, kind }) => void`
   - `kind` is `"audio"` or `"playlist"`
   - `tracks` contains all resolved tracks (single/multiple audio files or parsed M3U/M3U8)
@@ -312,6 +314,18 @@ Notes:
 - Dropping audio files builds a playlist from dropped files and starts playback from the first track.
 - Dropping an `.m3u`/`.m3u8` parses entries and starts playback from the first valid track.
 - If the drop includes both playlist + local audio files, local files are used when playlist entries match file names.
+
+The player accepts playlists up to 1 MiB and up to 1,000 tracks per drop. A rejected drop leaves the previous playlist intact. The default policy accepts HTTPS and same-origin HTTP entries without embedded credentials. Application-defined tracks are independent of this policy.
+
+To restrict dropped playlists to your site and the GitHub audio used by the CodePen demo, configure the UI as follows.
+
+```js
+mountPlayerUI(player, root, {
+  audioDropOptions: { allowedPlaylistOrigins: [location.origin, "https://raw.githubusercontent.com"] },
+});
+```
+
+The check applies to the initial URL. Use Content Security Policy directives `media-src` and `connect-src` on your site to constrain browser requests, including redirects.
 
 ### Error notices (including CORS)
 
@@ -339,6 +353,7 @@ For cross-origin sources that fail with `MEDIA_ERR_SRC_NOT_SUPPORTED`, the messa
 - `npm run build:css`
 - `npm run typecheck`
 - `npm run demo`
+- `npm test` builds the core and runs the offline tests, including the Vue and Svelte compilers.
 
 `i18n:sync` generates `src/i18n/en.generated.ts` from `src/i18n/en.json`.
 This keeps runtime modules JavaScript-only while preserving JSON as the source of UI strings.
