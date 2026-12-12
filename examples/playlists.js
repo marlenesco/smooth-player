@@ -1,39 +1,34 @@
+const audioBase = "https://raw.githubusercontent.com/marlenesco/smooth-player/abe7b6b529dfa2f0322d7e966af0d28d6601dc41/examples/audio";
+
 export const playlists = [
   {
-    id: "helix",
-    title: "FreeSound Community",
+    id: "demo",
+    title: "Demo Tracks",
     tracks: [
       {
-        id: "song-1",
-        src: "https://cdn.pixabay.com/audio/2020/08/17/audio_613575b827.mp3",
-        metadata: { title: "Robot Gypsy Jazz", artist: "Frank Vanga" },
+        id: "ckt-rip",
+        src: `${audioBase}/CKT-RIP.mp3`,
+        metadata: { title: "CKT-RIP" },
       },
       {
-        id: "song-2",
-        src: "https://cdn.pixabay.com/audio/2020/08/17/audio_db55c33547.mp3",
-        metadata: { title: "BugaBlue", artist: "Unknown artist" },
+        id: "cosmic-funk",
+        src: `${audioBase}/Cosmic_Funk.mp3`,
+        metadata: { title: "Cosmic Funk" },
       },
       {
-        id: "song-3",
-        src: "https://cdn.pixabay.com/audio/2020/08/17/audio_30accddfa3.mp3",
-        metadata: { title: "90 vie organique moog", artist: "Bruce Wayne" },
+        id: "feel-the-beat",
+        src: `${audioBase}/Feel-the-Beat.mp3`,
+        metadata: { title: "Feel the Beat" },
       },
     ],
   },
   {
-    id: "freesound",
-    title: "SoundHelix Extended",
-    tracks: [
-      {
-        id: "song-3",
-        src: "/examples/audio/SoundHelix-Song-3.mp3",
-        metadata: { title: "SoundHelix Song 3", artist: "SoundHelix" },
-      },
-      {
-        id: "song-4",
-        src: "/examples/audio/SoundHelix-Song-1.mp3",
-        metadata: { title: "SoundHelix Song 1 (Alt)", artist: "SoundHelix" },
-      },
-    ],
+    id: "helix",
+    title: "SoundHelix",
+    tracks: [1, 2, 3].map((number) => ({
+      id: `soundhelix-${number}`,
+      src: `${audioBase}/SoundHelix-Song-${number}.mp3`,
+      metadata: { title: `SoundHelix Song ${number}`, artist: "SoundHelix" },
+    })),
   },
 ];

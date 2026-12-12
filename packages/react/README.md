@@ -22,8 +22,8 @@ const tracks: PlaylistEntry[] = [
     tracks: [
       {
         id: "song-1",
-        src: "https://cdn.pixabay.com/audio/2020/08/17/audio_613575b827.mp3",
-        metadata: { title: "Robot Gypsy Jazz", artist: "Frank Vanga" },
+        src: "https://raw.githubusercontent.com/marlenesco/smooth-player/abe7b6b529dfa2f0322d7e966af0d28d6601dc41/examples/audio/CKT-RIP.mp3",
+        metadata: { title: "CKT-RIP" },
       },
     ],
   },

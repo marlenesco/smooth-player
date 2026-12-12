@@ -1,7 +1,13 @@
 #EXTM3U
-#EXTINF:-1,Neon Harbor - Onde Lente
-/examples/audio/SoundHelix-Song-1.mp3
-#EXTINF:-1,Luna Circuit - Pixel Sway
-/examples/audio/SoundHelix-Song-2.mp3
-#EXTINF:-1,Paper Satellites - Notte in Loop
-/examples/audio/SoundHelix-Song-3.mp3
+#EXTINF:-1,CKT-RIP
+https://raw.githubusercontent.com/marlenesco/smooth-player/abe7b6b529dfa2f0322d7e966af0d28d6601dc41/examples/audio/CKT-RIP.mp3
+#EXTINF:-1,Cosmic Funk
+https://raw.githubusercontent.com/marlenesco/smooth-player/abe7b6b529dfa2f0322d7e966af0d28d6601dc41/examples/audio/Cosmic_Funk.mp3
+#EXTINF:-1,Feel the Beat
+https://raw.githubusercontent.com/marlenesco/smooth-player/abe7b6b529dfa2f0322d7e966af0d28d6601dc41/examples/audio/Feel-the-Beat.mp3
+#EXTINF:-1,SoundHelix Song 1
+https://raw.githubusercontent.com/marlenesco/smooth-player/abe7b6b529dfa2f0322d7e966af0d28d6601dc41/examples/audio/SoundHelix-Song-1.mp3
+#EXTINF:-1,SoundHelix Song 2
+https://raw.githubusercontent.com/marlenesco/smooth-player/abe7b6b529dfa2f0322d7e966af0d28d6601dc41/examples/audio/SoundHelix-Song-2.mp3
+#EXTINF:-1,SoundHelix Song 3
+https://raw.githubusercontent.com/marlenesco/smooth-player/abe7b6b529dfa2f0322d7e966af0d28d6601dc41/examples/audio/SoundHelix-Song-3.mp3

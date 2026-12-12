@@ -363,11 +363,21 @@ Open:
 
 ## Media Attribution and CORS
 
-Audio tracks included in this repository are provided for demonstration purposes only.
+The six tracks in [examples/audio](./examples/audio) are provided for demonstration purposes only.
+They include three [SoundHelix songs](https://soundcloud.com/soundhelix).
+The [demo playlists](./examples/playlists.js) and [drag-and-drop playlist](./examples/playlist.m3u8) stream the MP3s from a pinned GitHub commit, so the local demo needs an internet connection.
 
-- Part of the demo media is sourced from [Pixabay](https://pixabay.com/).
-- Additional demo files are [SoundHelix songs](https://soundcloud.com/soundhelix) available in `examples/audio`.
+For CodePen, use the absolute MP3 URLs from the demo. For example, pass this track to Smooth Player in the JS panel.
 
-If you load audio from external hosts, those sources must be CORS-enabled for browser playback and analysis features.
-The media server should return a valid `Access-Control-Allow-Origin` header for your application origin (or `*` when appropriate).
-Without proper CORS headers, browsers may block playback and prevent analyzer/visualizer processing.
+```js
+const track = {
+  id: "cosmic-funk",
+  src: "https://raw.githubusercontent.com/marlenesco/smooth-player/abe7b6b529dfa2f0322d7e966af0d28d6601dc41/examples/audio/Cosmic_Funk.mp3",
+  metadata: { title: "Cosmic Funk" },
+};
+```
+
+Keep the default `crossOrigin: "anonymous"` for Web Audio analysis. The audio host must allow the preview origin or return `Access-Control-Allow-Origin: *`.
+
+Run `node --test examples/playlists.test.js` to check the playlist files offline.
+Run `CHECK_DEMO_CDN=1 node --test examples/playlists.test.js` to also check CORS and byte ranges against GitHub.
