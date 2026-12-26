@@ -65,7 +65,7 @@
     "url": "https://github.com/marlenesco/smooth-player/issues"
   },
   "devDependencies": {
-    "sass": "^1.93.2",
+    "sass": "^2.3.0",
     "typescript": "^5.7.3"
   }
 }
